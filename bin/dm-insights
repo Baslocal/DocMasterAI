@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# dm-insights launcher (v1.1) — analytics indexer daemon.
+set -euo pipefail
+cd /opt/docmaster/core
+exec /opt/docmaster/core/.venv/bin/python -m docmaster.daemons.insights_daemon

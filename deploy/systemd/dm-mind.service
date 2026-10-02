@@ -1,0 +1,23 @@
+[Unit]
+Description=DocMaster LLM Runtime (Ollama)
+After=network.target
+PartOf=docmaster.target
+
+[Service]
+Type=simple
+User=dmuser
+Group=docgroup
+EnvironmentFile=-/opt/docmaster/config/dm.env
+EnvironmentFile=-/opt/docmaster/vault/.env
+WorkingDirectory=/opt/docmaster
+ExecStart=/opt/docmaster/bin/dm-mind
+ExecStartPost=/opt/docmaster/bin/wait-for-ollama.sh 120
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dm-mind
+NoNewPrivileges=true
+
+[Install]
+WantedBy=docmaster.target

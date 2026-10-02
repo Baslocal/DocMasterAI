@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# dm-mind launcher — Ollama LLM runtime (vendored binary, localhost only).
+set -euo pipefail
+export OLLAMA_HOST="${OLLAMA_HOST:-127.0.0.1:11434}"
+export OLLAMA_MODELS="${OLLAMA_MODELS:-/opt/docmaster/models}"
+export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-5m}"
+export OLLAMA_NUM_PARALLEL="${OLLAMA_NUM_PARALLEL:-1}"
+exec /opt/docmaster/bin/ollama serve

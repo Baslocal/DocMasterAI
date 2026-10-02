@@ -1,0 +1,29 @@
+[Unit]
+Description=DocMaster Ingest & OCR Worker
+After=network.target postgresql.service redis.service
+Requires=postgresql.service
+PartOf=docmaster.target
+
+[Service]
+Type=notify
+User=dmuser
+Group=docgroup
+EnvironmentFile=-/opt/docmaster/config/dm.env
+EnvironmentFile=-/opt/docmaster/vault/.env
+WorkingDirectory=/opt/docmaster
+ExecStart=/opt/docmaster/bin/dm-flux
+Restart=on-failure
+RestartSec=5
+WatchdogSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dm-flux
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/docmaster-blue /opt/docmaster-green /opt/docmaster
+
+[Install]
+WantedBy=docmaster.target

@@ -1,0 +1,20 @@
+{
+  "doc_type": "table",
+  "display_name": "Tabular Document",
+  "fields": [
+    {
+      "name": "title",
+      "display_name": "Title",
+      "type": "text",
+      "required": false,
+      "description": "Title or caption of the table, if present"
+    },
+    {
+      "name": "content",
+      "display_name": "Table Content",
+      "type": "text",
+      "required": true,
+      "description": "Structured table content, rows preserved as text or markdown"
+    }
+  ]
+}

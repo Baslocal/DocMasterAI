@@ -1,0 +1,21 @@
+# DocMaster scheduled jobs (Phase 4). Installed to /etc/cron.d/docmaster.
+# All times are UTC (STRICT RULE 11). Runs as the dmuser service account.
+# Format: m h dom mon dow user command
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# 02:30 UTC — encrypted nightly database backup
+30 2 * * * dmuser /opt/docmaster/bin/dm-backup.sh >> /opt/docmaster/logs/cron.log 2>&1
+
+# 04:00 UTC — backup verification (restore latest into a scratch DB, sanity-check)
+0 4 * * * dmuser /opt/docmaster/bin/dm-verify-backup.sh >> /opt/docmaster/logs/cron.log 2>&1
+
+# 03:00 UTC — tmp cleanup: remove failed-job working dirs older than 24h
+0 3 * * * dmuser find /opt/docmaster/tmp -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec rm -rf {} + >> /opt/docmaster/logs/cron.log 2>&1
+
+# 03:30 UTC — IVFFlat vector index check + rebuild if >= 3,900 embeddings
+30 3 * * * dmuser /opt/docmaster/bin/dm-build-vector-index.sh >> /opt/docmaster/logs/cron.log 2>&1
+
+# every 30 min — sentinel health snapshot (belt-and-braces alongside the daemon)
+*/30 * * * * dmuser /opt/docmaster/bin/dm-health-snapshot.sh >> /opt/docmaster/logs/cron.log 2>&1

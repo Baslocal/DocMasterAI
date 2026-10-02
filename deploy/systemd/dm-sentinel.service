@@ -1,0 +1,29 @@
+[Unit]
+Description=DocMaster Health Monitor & Watchdog
+After=network.target postgresql.service redis.service
+Requires=postgresql.service
+PartOf=docmaster.target
+
+[Service]
+Type=notify
+User=dmuser
+Group=docgroup
+EnvironmentFile=-/opt/docmaster/config/dm.env
+EnvironmentFile=-/opt/docmaster/vault/.env
+WorkingDirectory=/opt/docmaster
+ExecStart=/opt/docmaster/bin/dm-sentinel
+Restart=on-failure
+RestartSec=5
+WatchdogSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dm-sentinel
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/docmaster-blue /opt/docmaster-green /opt/docmaster
+
+[Install]
+WantedBy=docmaster.target

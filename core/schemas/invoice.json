@@ -1,0 +1,58 @@
+{
+  "doc_type": "invoice",
+  "display_name": "Invoice",
+  "fields": [
+    {
+      "name": "vendor_name",
+      "display_name": "Vendor Name",
+      "type": "text",
+      "required": true,
+      "description": "Name of the company or person issuing the invoice"
+    },
+    {
+      "name": "invoice_number",
+      "display_name": "Invoice Number",
+      "type": "identifier",
+      "required": true,
+      "description": "Unique invoice reference or number",
+      "example": "INV-2026-00182"
+    },
+    {
+      "name": "invoice_date",
+      "display_name": "Invoice Date",
+      "type": "date",
+      "required": true,
+      "description": "Date the invoice was issued",
+      "format": "YYYY-MM-DD"
+    },
+    {
+      "name": "due_date",
+      "display_name": "Due Date",
+      "type": "date",
+      "required": false,
+      "description": "Payment due date",
+      "format": "YYYY-MM-DD"
+    },
+    {
+      "name": "total_amount",
+      "display_name": "Total Amount",
+      "type": "number",
+      "required": true,
+      "description": "Grand total amount payable including tax"
+    },
+    {
+      "name": "currency",
+      "display_name": "Currency",
+      "type": "text",
+      "required": false,
+      "description": "Currency code or symbol, e.g. USD, EUR, XCD"
+    },
+    {
+      "name": "bill_to",
+      "display_name": "Bill To",
+      "type": "text",
+      "required": false,
+      "description": "Customer the invoice is billed to"
+    }
+  ]
+}

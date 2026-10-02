@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# dm-vault launcher — license engine + encrypted config store daemon.
+set -euo pipefail
+cd /opt/docmaster/core
+exec /opt/docmaster/core/.venv/bin/python -m docmaster.daemons.vault_daemon

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# dm-flux launcher — ingest queue daemon + OCR worker pool.
+set -euo pipefail
+cd /opt/docmaster/core
+exec /opt/docmaster/core/.venv/bin/python -m docmaster.worker

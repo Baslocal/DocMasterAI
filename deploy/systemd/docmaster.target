@@ -1,0 +1,7 @@
+[Unit]
+Description=DocMaster Document Intelligence Appliance (all services)
+Wants=dm-vault.service dm-mind.service dm-core.service dm-flux.service dm-sentinel.service dm-bridge.service
+After=network.target postgresql.service redis.service
+
+[Install]
+WantedBy=multi-user.target

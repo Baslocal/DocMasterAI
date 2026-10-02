@@ -1,0 +1,15 @@
+.git
+.gitignore
+DocMaster/
+dist/
+docs/
+**/__pycache__/
+**/*.pyc
+**/.venv/
+.pytest_cache/
+*.log
+.env
+*.pem
+*.redis.secret
+reports/on-demand/*
+reports/scheduled/*

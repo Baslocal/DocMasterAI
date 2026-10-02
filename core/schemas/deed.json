@@ -1,0 +1,50 @@
+{
+  "doc_type": "deed",
+  "display_name": "Land Registry Deed",
+  "fields": [
+    {
+      "name": "property_address",
+      "display_name": "Property Address",
+      "type": "text",
+      "required": true,
+      "description": "Full street address of the property being transferred"
+    },
+    {
+      "name": "owner_name",
+      "display_name": "Owner Name",
+      "type": "text",
+      "required": true,
+      "description": "Full legal name of the property owner or grantee"
+    },
+    {
+      "name": "plot_number",
+      "display_name": "Plot Number",
+      "type": "identifier",
+      "required": false,
+      "description": "Government-assigned lot or plot identifier",
+      "example": "LOT-2024-0342"
+    },
+    {
+      "name": "registration_date",
+      "display_name": "Registration Date",
+      "type": "date",
+      "required": true,
+      "description": "Date the deed was officially registered",
+      "format": "YYYY-MM-DD"
+    },
+    {
+      "name": "grantor_name",
+      "display_name": "Grantor Name",
+      "type": "text",
+      "required": false,
+      "description": "Previous owner who transferred the property"
+    },
+    {
+      "name": "parcel_area",
+      "display_name": "Parcel Area",
+      "type": "text",
+      "required": false,
+      "description": "Size of the parcel, e.g. '0.75 acres' or '3,000 sq ft'"
+    }
+  ]
+}

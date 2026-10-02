@@ -1,0 +1,33 @@
+# DocMaster — slim runtime set used by the Docker dev/pilot images.
+#
+# Everything needed to run dm-core (API) and the dm-flux worker end-to-end with
+# graceful OCR degradation. The heavy air-gapped engines (PaddleOCR, Kraken,
+# PaddlePaddle, ONNX classifier) are in requirements.txt and shipped on the
+# appliance; the worker detects their absence and falls back to the Tesseract /
+# embedded-text path so the full pipeline still runs here.
+
+asyncpg==0.29.0
+psycopg2-binary==2.9.9
+redis==5.0.1
+SQLAlchemy==2.0.23
+alembic==1.13.0
+
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.6.0
+python-multipart==0.0.9
+
+passlib[bcrypt]==1.7.4
+python-jose[cryptography]==3.3.0
+cryptography==42.0.0
+
+python-dotenv==1.0.1
+structlog==24.1.0
+httpx==0.27.0
+aiofiles==23.2.1
+
+Pillow==10.2.0
+pytesseract==0.3.10
+numpy==1.26.4
+pypdf==4.0.1
+openpyxl==3.1.2

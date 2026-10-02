@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# dm-sentinel launcher — health monitor + watchdog daemon.
+set -euo pipefail
+cd /opt/docmaster/core
+exec /opt/docmaster/core/.venv/bin/python -m docmaster.daemons.sentinel_daemon

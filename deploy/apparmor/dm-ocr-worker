@@ -1,0 +1,29 @@
+# AppArmor profile for dm-ocr-worker (Phase 8). Enforcing in the sealed appliance.
+# The OCR worker needs read of models, read/write of tmp scratch and data,
+# and loopback to Ollama/Redis/PostgreSQL — nothing outside the DocMaster tree.
+#include <tunables/global>
+
+profile dm-ocr-worker /opt/docmaster/core/.venv/bin/python flags=(attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/python>
+
+  network inet stream,
+  network inet6 stream,
+
+  /opt/docmaster/** r,
+  /opt/docmaster/core/.venv/** rix,
+  /opt/docmaster/models/** r,
+  /opt/docmaster/tmp/** rw,
+  /opt/docmaster/data/** rw,
+  /opt/docmaster/ingest/** rw,
+  /opt/docmaster/logs/** rw,
+  /opt/docmaster/vault/** r,
+
+  /usr/bin/tesseract rix,
+  /usr/bin/pdftoppm rix,
+  /usr/bin/pdfinfo rix,
+  /tmp/** rw,
+
+  deny /home/** rwx,
+  deny /root/** rwx,
+}

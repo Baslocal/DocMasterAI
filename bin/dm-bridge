@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# dm-bridge launcher — external connector + drop-folder watcher daemon.
+set -euo pipefail
+cd /opt/docmaster/core
+exec /opt/docmaster/core/.venv/bin/python -m docmaster.daemons.bridge_daemon

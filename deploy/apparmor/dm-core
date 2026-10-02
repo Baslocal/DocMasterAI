@@ -1,0 +1,31 @@
+# AppArmor profile for dm-core (Phase 8). Enforcing in the sealed appliance.
+# Confines the API server to the DocMaster tree and the loopback network.
+#include <tunables/global>
+
+profile dm-core /opt/docmaster/core/.venv/bin/uvicorn flags=(attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/python>
+  #include <abstractions/openssl>
+
+  network inet stream,
+  network inet6 stream,
+
+  /opt/docmaster/** r,
+  /opt/docmaster-blue/** r,
+  /opt/docmaster-green/** r,
+  /opt/docmaster/core/.venv/** rix,
+  /opt/docmaster/logs/** rw,
+  /opt/docmaster/tmp/** rw,
+  /opt/docmaster/data/** rw,
+  /opt/docmaster/vault/** rw,
+  /opt/docmaster/www/** r,
+  /opt/docmaster/reports/** rw,
+
+  /proc/sys/kernel/random/uuid r,
+  /etc/ssl/certs/** r,
+  /usr/bin/ r,
+  /bin/ r,
+
+  deny /home/** rwx,
+  deny /root/** rwx,
+}

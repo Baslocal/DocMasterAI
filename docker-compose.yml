@@ -1,0 +1,121 @@
+# DocMaster — Method D (Docker Compose) dev/pilot deployment.
+#
+# Brings up the full appliance stack: PostgreSQL 16 + pgvector, Redis 7, the
+# dm-core API (with the compiled UI) and the dm-flux OCR worker. Runs the whole
+# pipeline end-to-end with graceful OCR degradation (Tesseract present; Ollama
+# and the heavy engines optional).
+#
+# SECURITY NOTE: the *_CHANGE_ME defaults below are DEV-ONLY throwaway secrets
+# so `docker compose up` works immediately. For any real deployment, use the
+# bash installer (deploy/install/dm-install.sh), which generates random 32-char
+# secrets, or export DM_DB_PASSWORD / DM_REDIS_PASSWORD / DM_VAULT_KEY before
+# `docker compose up`. Never ship these defaults (see the pre-seal checklist).
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres_CHANGE_ME}
+      POSTGRES_DB: dm_vault
+      DM_DB_NAME: dm_vault
+      DM_DB_USER: dm_app
+      DM_DB_PASSWORD: ${DM_DB_PASSWORD:-dm_app_CHANGE_ME}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-docmaster.sh:ro
+      - ./db/00_superuser_init.sql:/opt/dm-init/00_superuser_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dm_vault"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--requirepass", "${DM_REDIS_PASSWORD:-redis_CHANGE_ME}"]
+    volumes:
+      - ./docker/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${DM_REDIS_PASSWORD:-redis_CHANGE_ME}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  core:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: docmaster:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment: &dm_env
+      DM_DB_HOST: postgres
+      DM_DB_PORT: "5432"
+      DM_DB_NAME: dm_vault
+      DM_DB_USER: dm_app
+      DM_DB_PASSWORD: ${DM_DB_PASSWORD:-dm_app_CHANGE_ME}
+      DM_REDIS_HOST: redis
+      DM_REDIS_PORT: "6379"
+      DM_REDIS_PASSWORD: ${DM_REDIS_PASSWORD:-redis_CHANGE_ME}
+      # DEV-ONLY base64 32-byte vault key. Replace on real deployments.
+      DM_VAULT_KEY: ${DM_VAULT_KEY:-ZGV2LW9ubHktZG9jbWFzdGVyLXZhdWx0LWtleS0zMmI=}
+      DM_APP_HOST: 0.0.0.0
+      DM_APP_PORT: "8080"
+      DM_LOG_LEVEL: ${DM_LOG_LEVEL:-INFO}
+      DM_BUILD: ${DM_BUILD:-compose-dev}
+      DM_VERSION: ${DM_VERSION:-1.0.0}
+      DM_NODE: ${DM_NODE:-docmaster-node-01}
+      OLLAMA_HOST: ${OLLAMA_HOST:-ollama:11434}
+      DM_ENV_FILE: /opt/docmaster/vault/.env
+    ports:
+      - "${DM_APP_PORT:-8080}:8080"
+    volumes:
+      - vault:/opt/docmaster/vault
+      - data:/opt/docmaster/data
+      - tmp:/opt/docmaster/tmp
+      - ingest:/opt/docmaster/ingest
+      - models:/opt/docmaster/models
+      - reports:/opt/docmaster/reports
+    restart: unless-stopped
+
+  worker:
+    image: docmaster:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
+    depends_on:
+      core:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *dm_env
+      DM_WORKER_ID: dm-ocr-worker-0
+    volumes:
+      - vault:/opt/docmaster/vault
+      - data:/opt/docmaster/data
+      - tmp:/opt/docmaster/tmp
+      - ingest:/opt/docmaster/ingest
+      - models:/opt/docmaster/models
+      - reports:/opt/docmaster/reports
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  vault:
+  data:
+  tmp:
+  ingest:
+  models:
+  reports:

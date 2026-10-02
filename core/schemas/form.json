@@ -1,0 +1,42 @@
+{
+  "doc_type": "form",
+  "display_name": "Government / Administrative Form",
+  "fields": [
+    {
+      "name": "form_title",
+      "display_name": "Form Title",
+      "type": "text",
+      "required": true,
+      "description": "Printed title or name of the form"
+    },
+    {
+      "name": "full_name",
+      "display_name": "Full Name",
+      "type": "text",
+      "required": true,
+      "description": "Name of the person the form pertains to"
+    },
+    {
+      "name": "identifier",
+      "display_name": "Identifier",
+      "type": "identifier",
+      "required": false,
+      "description": "Any ID, reference, SSN/TIN or case number on the form"
+    },
+    {
+      "name": "date_filed",
+      "display_name": "Date Filed",
+      "type": "date",
+      "required": false,
+      "description": "Date the form was filed or signed",
+      "format": "YYYY-MM-DD"
+    },
+    {
+      "name": "address",
+      "display_name": "Address",
+      "type": "text",
+      "required": false,
+      "description": "Address recorded on the form"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# dm-core launcher — FastAPI/Uvicorn REST + WebSocket server.
+set -euo pipefail
+cd /opt/docmaster/core
+exec /opt/docmaster/core/.venv/bin/uvicorn docmaster.app:app \
+    --host "${DM_APP_HOST:-127.0.0.1}" --port "${DM_APP_PORT:-8080}" \
+    --workers "${DM_UVICORN_WORKERS:-2}" --proxy-headers

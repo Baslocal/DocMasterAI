@@ -1,0 +1,14 @@
+{
+  "doc_type": "handwritten",
+  "display_name": "Handwritten Document",
+  "full_text_only": true,
+  "fields": [
+    {
+      "name": "content",
+      "display_name": "Full Transcription",
+      "type": "text",
+      "required": true,
+      "description": "Complete transcription of the handwritten document text"
+    }
+  ]
+}

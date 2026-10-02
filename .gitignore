@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & generated runtime state (never commit)
+.env
+*.env.local
+vault/.env
+*.redis.secret
+*_private.pem
+jwt_rs256_*.pem
+license.key
+
+# Build artifacts
+dist/
+build/
+*.tar.gz
+*.tar.zst
+*.iso
+*.dmupdate
+
+# Local data / logs
+logs/
+*.log
+data/pgdata/
+reports/on-demand/
+reports/scheduled/
+
+# OS / editor
+.DS_Store
+*.swp

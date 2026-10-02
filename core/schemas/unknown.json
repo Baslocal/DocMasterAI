@@ -1,0 +1,14 @@
+{
+  "doc_type": "unknown",
+  "display_name": "Unclassified Document",
+  "full_text_only": true,
+  "fields": [
+    {
+      "name": "content",
+      "display_name": "Full Text",
+      "type": "text",
+      "required": true,
+      "description": "Complete extracted text of the document as a single field"
+    }
+  ]
+}

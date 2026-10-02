@@ -1,0 +1,14 @@
+{
+  "doc_type": "mixed",
+  "display_name": "Mixed-Content Document",
+  "full_text_only": true,
+  "fields": [
+    {
+      "name": "content",
+      "display_name": "Full Text",
+      "type": "text",
+      "required": true,
+      "description": "Complete extracted text for a mixed-layout document"
+    }
+  ]
+}

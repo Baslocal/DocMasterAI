@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DocMaster — Document Intelligence Appliance</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<!-- Auth / setup mount (shown when no session / setup incomplete) -->
+<div id="auth-root"></div>
+
+<!-- Application shell (hidden until authenticated) -->
+<div class="app hidden" id="app-root">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-mark">DM</div>
+      <div>
+        <div class="logo-text">DocMaster</div>
+        <div class="logo-version" id="side-version">v1.0.0</div>
+      </div>
+    </div>
+    <div class="nav-section">Main</div>
+    <div class="nav-item" data-route="dashboard"><span class="nav-icon">📊</span><span>Dashboard</span></div>
+    <div class="nav-item" data-route="documents"><span class="nav-icon">📄</span><span>Documents</span><span class="nav-badge" id="nav-docs">0</span></div>
+    <div class="nav-item" data-route="queue"><span class="nav-icon">⏱</span><span>Queue</span><span class="nav-badge" id="nav-queue">0</span></div>
+    <div class="nav-item" data-route="search"><span class="nav-icon">🔍</span><span>Search</span></div>
+    <div class="nav-section">Analytics</div>
+    <div class="nav-item" data-route="insights"><span class="nav-icon">💡</span><span>Insights</span></div>
+    <div class="nav-section">System</div>
+    <div class="nav-item" data-route="integrations"><span class="nav-icon">🔗</span><span>Integrations</span></div>
+    <div class="nav-item" data-route="health"><span class="nav-icon">❤️</span><span>System Health</span></div>
+    <div class="nav-item" data-route="settings"><span class="nav-icon">⚙️</span><span>Settings</span></div>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-footer">
+      <div class="license-badge">
+        <div class="license-dot" id="lic-dot"></div>
+        <div class="license-info"><strong id="lic-title">Unlicensed</strong><span id="lic-sub">No active license</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" placeholder="Search documents…" id="global-search">
+      </div>
+      <div class="topbar-pills">
+        <div class="topbar-pill"><div class="pill-label">Today</div><div class="pill-val accent" id="stat-today">—</div></div>
+        <div class="topbar-pill"><div class="pill-label">Queued</div><div class="pill-val" id="stat-queue">—</div></div>
+        <div class="topbar-pill"><div class="pill-label">Review</div><div class="pill-val warn" id="stat-review">—</div></div>
+        <div class="topbar-pill"><div class="pill-label">Avg Conf.</div><div class="pill-val" id="stat-conf">—</div></div>
+      </div>
+      <div class="topbar-actions">
+        <div class="avatar" id="user-avatar" title="Account">AU</div>
+        <button class="btn btn-ghost btn-sm" id="logout-btn">Sign out</button>
+      </div>
+    </div>
+    <div class="content" id="view"></div>
+  </div>
+</div>
+
+<div id="modal-host"></div>
+<div id="toast-host"></div>
+
+<script src="/assets/api.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>

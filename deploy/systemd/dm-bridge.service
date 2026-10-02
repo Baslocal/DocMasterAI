@@ -1,0 +1,29 @@
+[Unit]
+Description=DocMaster External Connector Daemon
+After=network.target postgresql.service redis.service
+Requires=postgresql.service
+PartOf=docmaster.target
+
+[Service]
+Type=notify
+User=dmuser
+Group=docgroup
+EnvironmentFile=-/opt/docmaster/config/dm.env
+EnvironmentFile=-/opt/docmaster/vault/.env
+WorkingDirectory=/opt/docmaster
+ExecStart=/opt/docmaster/bin/dm-bridge
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dm-bridge
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/docmaster-blue /opt/docmaster-green /opt/docmaster
+
+[Install]
+WantedBy=docmaster.target
