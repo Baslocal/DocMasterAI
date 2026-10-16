@@ -62,6 +62,30 @@ make down          # stop;  make clean  removes volumes
 > or exported environment variables. See the pre-seal checklist in
 > [`docs/PACKAGING.md`](docs/PACKAGING.md).
 
+### One-click & local models (any platform)
+
+```bash
+make bootstrap        # generate secrets, start the stack, wait for health (Linux/macOS)
+make up-llm           # start WITH the local Ollama runtime (Compose "llm" profile)
+make models           # idempotently pull the local model set into the stack
+```
+
+On Windows: `powershell -File deploy/install/bootstrap.ps1` (set
+`$env:DM_WITH_LLM = "1"` to include the local LLM). Model pulls are an explicit
+opt-in — the base stack runs fully (with graceful degradation) without them.
+
+### Markdown, editing & AI providers (v1.1)
+
+- **Drag any PDF/image/TXT onto the app** to convert it to clean **Markdown**
+  instantly (`POST /dm/flux/convert`), then **edit** it in the browser and
+  **export to Word (`.docx`) / PDF / Markdown** — all generated dependency-free.
+- Every ingested document gains an editable Markdown body with a live preview
+  and a local-model **AI-assist** action (summarize, reformat, fix grammar).
+- **Pluggable AI providers:** local **Ollama** is the default; a **Claude CLI
+  OAuth bearer-token** provider (`claude setup-token`) and an API-key provider
+  are opt-in. Cloud providers stay inert until you set `llm_provider` **and**
+  flip `claude_allow_egress=true` in Settings. **Embeddings always stay local.**
+
 ---
 
 ## Architecture

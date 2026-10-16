@@ -15,9 +15,11 @@ from .. import db
 from ..enums import DOCUMENT_STATUSES, status_label
 from ..errors import DMError
 from ..logging_setup import get_logger
-from . import audit
+from . import audit, docgen
 
 _log = get_logger("docmaster.documents")
+
+_DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 # Allowed status transitions (Section 6 — Document Status State Machine).
 _TRANSITIONS: dict[str, set[str]] = {
@@ -367,8 +369,9 @@ async def search(query: str, limit: int = 20, mode: str = "hybrid") -> dict[str,
     unavailable the service transparently falls back to keyword-only — results
     are still returned, never an error.
     """
-    from ..mind import ollama_client
+    from ..mind import resolve_embed_provider
 
+    embedder = await resolve_embed_provider()
     results: dict[str, dict[str, Any]] = {}
     used_mode = "keyword"
 
@@ -398,9 +401,9 @@ async def search(query: str, limit: int = 20, mode: str = "hybrid") -> dict[str,
                 "snippet": None,
             }
 
-    if mode in ("semantic", "hybrid") and await ollama_client.is_available():
+    if mode in ("semantic", "hybrid") and await embedder.is_available():
         try:
-            vec = await ollama_client.embed(query)
+            vec = await embedder.embed(query)
             vec_literal = "[" + ",".join(str(x) for x in vec) + "]"
             rows = await db.fetch(
                 """
@@ -434,6 +437,125 @@ async def search(query: str, limit: int = 20, mode: str = "hybrid") -> dict[str,
     return {"query": query, "mode": used_mode, "count": len(results), "results": list(results.values())}
 
 
+async def _body_row(document_id: str) -> Optional[dict[str, Any]]:
+    return await db.fetchrow(
+        """
+        SELECT markdown, edited_markdown, plain_text, source_engine, char_count,
+               is_edited, updated_at
+        FROM dm_core.document_bodies WHERE document_id = $1
+        """,
+        document_id,
+    )
+
+
+def _effective_markdown(row: Optional[dict[str, Any]]) -> Optional[str]:
+    if row is None:
+        return None
+    if row["is_edited"] and row["edited_markdown"]:
+        return row["edited_markdown"]
+    return row["markdown"]
+
+
+def _summary_markdown(doc: dict[str, Any]) -> str:
+    """Fallback body built from the structured fields (pre-0003 documents)."""
+    lines = [f"# {doc['original_name']}", "", f"> **Type:** {doc['doc_type']} · _DocMaster_", ""]
+    if doc.get("extractions"):
+        lines += ["## Extracted fields", "", "| Field | Value |", "| --- | --- |"]
+        for e in doc["extractions"]:
+            label = (e["field_name"] or "").replace("_", " ").title()
+            value = (e["field_value"] or "").replace("|", "\\|")
+            lines.append(f"| {label} | {value} |")
+    return "\n".join(lines) + "\n"
+
+
+async def get_markdown(document_id: str) -> dict[str, Any]:
+    """Return the Markdown body for the detail view / editor."""
+    doc = await db.fetchrow(
+        "SELECT id, original_name, doc_type, status FROM dm_core.documents WHERE id = $1",
+        document_id,
+    )
+    if doc is None:
+        raise DMError("DM_4021", detail=f"document {document_id} not found")
+    row = await _body_row(document_id)
+    markdown = _effective_markdown(row)
+    reconstructed = False
+    if markdown is None:
+        # Reconstruct from a full-text 'content' extraction if present.
+        content = await db.fetchval(
+            "SELECT field_value FROM dm_core.extractions "
+            "WHERE document_id = $1 AND field_name = 'content' LIMIT 1",
+            document_id,
+        )
+        markdown = content or ""
+        reconstructed = bool(content)
+    return {
+        "document_id": document_id,
+        "original_name": doc["original_name"],
+        "doc_type": doc["doc_type"],
+        "markdown": markdown,
+        "is_edited": bool(row["is_edited"]) if row else False,
+        "source_engine": row["source_engine"] if row else None,
+        "char_count": len(markdown or ""),
+        "available": row is not None or reconstructed,
+        "reconstructed": reconstructed,
+        "updated_at": _iso(row["updated_at"]) if row else None,
+    }
+
+
+async def save_body(document_id: str, markdown: str, operator_id: str) -> dict[str, Any]:
+    """Persist an operator-edited Markdown body (human-authoritative)."""
+    doc = await db.fetchrow("SELECT id FROM dm_core.documents WHERE id = $1", document_id)
+    if doc is None:
+        raise DMError("DM_4021")
+    markdown = markdown or ""
+    async with db.get_pool().acquire() as conn:
+        async with conn.transaction():
+            await conn.execute(
+                """
+                INSERT INTO dm_core.document_bodies
+                    (document_id, edited_markdown, is_edited, edited_by, char_count)
+                VALUES ($1, $2, TRUE, $3, $4)
+                ON CONFLICT (document_id) DO UPDATE SET
+                    edited_markdown = EXCLUDED.edited_markdown,
+                    is_edited = TRUE,
+                    edited_by = EXCLUDED.edited_by,
+                    char_count = EXCLUDED.char_count,
+                    updated_at = NOW()
+                """,
+                document_id,
+                markdown,
+                operator_id,
+                len(markdown),
+            )
+    await audit.record_action(
+        action="document.body_edited",
+        resource_type="document",
+        resource_id=document_id,
+        operator_id=operator_id,
+        detail={"chars": len(markdown)},
+    )
+    _log.info("body_saved", document_id=document_id, chars=len(markdown))
+    return {"document_id": document_id, "saved": True, "char_count": len(markdown)}
+
+
+async def export_body(markdown: str, fmt: str, filename: str = "document") -> tuple[bytes, str, str]:
+    """Export arbitrary Markdown (e.g. drag-and-drop convert output) without a
+    stored document. Used by the convert modal and the editor."""
+    from .ingest import sanitize_filename
+
+    stem = sanitize_filename(filename).rsplit(".", 1)[0] or "document"
+    md = markdown or ""
+    if fmt == "md":
+        return md.encode("utf-8"), "text/markdown", f"{stem}.md"
+    if fmt == "txt":
+        return docgen.markdown_to_plain(md).encode("utf-8"), "text/plain", f"{stem}.txt"
+    if fmt == "docx":
+        return docgen.markdown_to_docx(md, stem), _DOCX_MIME, f"{stem}.docx"
+    if fmt == "pdf":
+        return docgen.markdown_to_pdf(md, stem), "application/pdf", f"{stem}.pdf"
+    raise DMError("DM_4026", detail=f"unsupported export format {fmt}")
+
+
 async def export_document(document_id: str, fmt: str, operator_id: str) -> tuple[bytes, str, str]:
     """Return (content_bytes, media_type, filename)."""
     doc = await get_document(document_id)
@@ -446,6 +568,19 @@ async def export_document(document_id: str, fmt: str, operator_id: str) -> tuple
     if fmt == "json":
         payload = json.dumps(doc, indent=2).encode("utf-8")
         return payload, "application/json", f"{base}.json"
+
+    # Markdown / Word / PDF are body-aware: export the edited or generated body
+    # when present, falling back to a field summary for pre-0003 documents.
+    if fmt in ("md", "docx", "pdf"):
+        body = _effective_markdown(await _body_row(document_id))
+        if fmt == "pdf" and not body:
+            return _to_pdf(doc), "application/pdf", f"{base}.pdf"
+        md = body or _summary_markdown(doc)
+        if fmt == "md":
+            return md.encode("utf-8"), "text/markdown", f"{base}.md"
+        if fmt == "docx":
+            return docgen.markdown_to_docx(md, doc["original_name"]), _DOCX_MIME, f"{base}.docx"
+        return docgen.markdown_to_pdf(md, doc["original_name"]), "application/pdf", f"{base}.pdf"
 
     if fmt in ("csv", "xlsx"):
         buf = io.StringIO()

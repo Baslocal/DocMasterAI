@@ -88,6 +88,18 @@ class Config:
     ollama_num_parallel: int = field(
         default_factory=lambda: _env_int("OLLAMA_NUM_PARALLEL", 1)
     )
+    # Space-separated model set the one-click provisioner / pull sidecar will
+    # fetch. Auto-pull stays OFF by default so the air-gapped appliance never
+    # reaches the internet unless the operator opts in (local weights are
+    # vendored on the ISO/installer; pulling is a connected-host convenience).
+    ollama_models_pull: str = field(
+        default_factory=lambda: _env(
+            "DM_OLLAMA_MODELS", "llama3.1:8b-q4_K_M nomic-embed-text qwen2.5-vl:7b"
+        )
+    )
+    ollama_auto_pull: bool = field(
+        default_factory=lambda: _env_bool("DM_OLLAMA_AUTO_PULL", False)
+    )
 
     # --- Application / HTTP ---
     app_host: str = field(default_factory=lambda: _env("DM_APP_HOST", "0.0.0.0"))

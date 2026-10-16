@@ -25,7 +25,10 @@ auth)**. Responses include `X-DM-Build`, `X-DM-Node`, `X-DM-Version`. Errors are
 |--------|------|------|-------------|
 | GET | `/dm/core/documents` | any | Paginated list (`page,limit,status,doc_type,search,date_from,date_to`) |
 | GET | `/dm/core/documents/{id}` | any | Detail + extractions + timeline |
-| POST | `/dm/core/documents/{id}/export` | operator | Export CSV/JSON/PDF/XLSX |
+| GET | `/dm/core/documents/{id}/markdown` | any | Rendered/edited Markdown body |
+| PUT | `/dm/core/documents/{id}/body` | reviewer | Save an edited Markdown body |
+| POST | `/dm/core/documents/{id}/export` | operator | Export JSON/CSV/PDF/XLSX/**MD/DOCX** |
+| POST | `/dm/core/export-body` | operator | Export arbitrary Markdown → md/docx/pdf/txt |
 | POST | `/dm/core/documents/{id}/corrections` | reviewer | Save field corrections |
 | PATCH | `/dm/core/documents/{id}/status` | reviewer | Status transition (state machine) |
 | POST | `/dm/core/search` | any | Semantic + keyword search |
@@ -35,6 +38,7 @@ auth)**. Responses include `X-DM-Build`, `X-DM-Node`, `X-DM-Version`. Errors are
 | Method | Path | Role | Description |
 |--------|------|------|-------------|
 | POST | `/dm/flux/push` | operator | Upload (`multipart/form-data`) |
+| POST | `/dm/flux/convert` | operator | Synchronous drag-and-drop → Markdown (no queue, nothing stored) |
 | GET | `/dm/flux/queue` | any | Queue depths + active jobs |
 | POST | `/dm/flux/requeue` | operator | Re-process a document |
 | GET | `/dm/flux/job/{id}` | any | Job detail |
@@ -44,9 +48,18 @@ auth)**. Responses include `X-DM-Build`, `X-DM-Node`, `X-DM-Version`. Errors are
 ## Mind — `/dm/mind/`
 | Method | Path | Role | Description |
 |--------|------|------|-------------|
-| GET | `/dm/mind/status` | any | Loaded model, latency |
-| GET | `/dm/mind/models` | any | Local models |
-| POST | `/dm/mind/infer` | operator | Direct inference |
+| GET | `/dm/mind/status` | any | Active provider, availability, model, latency |
+| GET | `/dm/mind/models` | any | Models for the active provider |
+| POST | `/dm/mind/infer` | operator | Direct inference (active provider) |
+| POST | `/dm/mind/transform` | operator | AI-assisted edit: apply an instruction to a block of text |
+
+**Provider layer.** `/dm/mind/*` and extraction route through the model router
+(`llm_provider` setting): local **Ollama** by default, or an opt-in Anthropic
+cloud provider — **`claude_oauth`** (Claude CLI OAuth bearer token from
+`claude setup-token`; `Authorization: Bearer` + `anthropic-beta: oauth-2025-04-20`)
+or **`claude_api`** (x-api-key). Cloud providers only call out when
+`claude_allow_egress=true` (air-gap default is `false`). Embeddings are **always**
+local `nomic-embed-text` (768-dim) regardless of the active chat provider.
 
 ## Bridge — `/dm/bridge/`
 | Method | Path | Role | Description |

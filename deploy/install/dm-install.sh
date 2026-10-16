@@ -138,6 +138,37 @@ build_venv() {
     fi
 }
 
+# --- Local LLM runtime (Ollama) -------------------------------------------
+provision_ollama() {
+    local dest="$LIVE/bin/ollama"
+    # 1) Place the ollama binary — prefer a vendored copy from the bundle so an
+    #    air-gapped install needs no download. dm-mind.service expects it here.
+    if [ -x "$dest" ]; then
+        log "ollama binary already present at $dest"
+    elif [ -x "$SRC/vendor/ollama" ]; then
+        cp "$SRC/vendor/ollama" "$dest" 2>/dev/null && chmod 0755 "$dest" 2>/dev/null \
+            && chown "$SERVICE_USER:$SERVICE_GROUP" "$dest" 2>/dev/null || true
+        log "installed vendored ollama binary -> $dest"
+    else
+        warn "no ollama binary found ($dest or $SRC/vendor/ollama). dm-mind will not start until one is provided — air-gapped: vendor it on the ISO/installer; connected host: install from https://ollama.com/download then re-run."
+    fi
+
+    # 2) Optionally pull the model set. OFF by default so the air-gap holds and
+    #    the installer never reaches the internet unless explicitly opted in.
+    local auto="${DM_OLLAMA_AUTO_PULL:-0}"
+    if [ "$auto" = "1" ] && [ -x "$dest" ]; then
+        log "DM_OLLAMA_AUTO_PULL=1 — starting ollama briefly to pull models"
+        sudo -u "$SERVICE_USER" env OLLAMA_MODELS="$LIVE/models" "$dest" serve >>"$LOG" 2>&1 &
+        local serve_pid=$!
+        sleep 3
+        DM_OLLAMA_MODELS="${DM_OLLAMA_MODELS:-llama3.1:8b-q4_K_M nomic-embed-text qwen2.5-vl:7b}" \
+            bash "$LIVE/bin/dm-pull-models.sh" >>"$LOG" 2>&1 || warn "model pull reported issues (see $LOG)"
+        kill "$serve_pid" 2>/dev/null || true
+    else
+        log "model auto-pull disabled (DM_OLLAMA_AUTO_PULL=${auto}); pull later with bin/dm-pull-models.sh once dm-mind is running"
+    fi
+}
+
 # --- Secrets & env file ----------------------------------------------------
 gen_secrets() {
     local envfile="$BLUE/vault/.env"
@@ -212,6 +243,7 @@ if require_root; then
     apply_perms
     install_packages
     build_venv
+    provision_ollama
     gen_secrets
     init_db
     install_services

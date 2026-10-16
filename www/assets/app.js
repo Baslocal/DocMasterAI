@@ -59,6 +59,108 @@
     </svg>`;
   }
 
+  // ---- Markdown rendering (hand-rolled, zero deps, escape-first) ---------
+  function mdInline(s) {
+    s = esc(s);
+    s = s.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/`([^`]+?)`/g, "<code>$1</code>");
+    return s;
+  }
+  function mdToHtml(md) {
+    const lines = String(md == null ? "" : md).replace(/\r\n/g, "\n").split("\n");
+    const out = [];
+    let i = 0;
+    const n = lines.length;
+    const isSpecial = (l) => /^(#{1,6}\s|[-*]\s|>\s|\|)/.test(l) || /^---+$/.test(l);
+    while (i < n) {
+      const line = lines[i].trim();
+      if (!line) { i++; continue; }
+      if (/^---+$/.test(line)) { out.push("<hr class='md-hr'>"); i++; continue; }
+      let m = line.match(/^(#{1,6})\s+(.*)$/);
+      if (m) { const lvl = Math.min(4, m[1].length + 1); out.push(`<h${lvl} class="md-h">${mdInline(m[2])}</h${lvl}>`); i++; continue; }
+      if (line.startsWith("> ")) { out.push(`<blockquote class="md-bq">${mdInline(line.slice(2))}</blockquote>`); i++; continue; }
+      if (/^\|.*\|$/.test(line) && i + 1 < n && /^\|?\s*:?-{2,}/.test(lines[i + 1].trim())) {
+        const split = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        const rows = [split(line)]; i += 2;
+        while (i < n && /^\|.*\|$/.test(lines[i].trim())) { rows.push(split(lines[i].trim())); i++; }
+        let t = '<table class="md-table"><thead><tr>' + rows[0].map((c) => "<th>" + mdInline(c) + "</th>").join("") + "</tr></thead><tbody>";
+        for (let r = 1; r < rows.length; r++) t += "<tr>" + rows[r].map((c) => "<td>" + mdInline(c) + "</td>").join("") + "</tr>";
+        out.push(t + "</tbody></table>"); continue;
+      }
+      if (/^[-*]\s+/.test(line)) {
+        const items = [];
+        while (i < n && /^[-*]\s+/.test(lines[i].trim())) { items.push(lines[i].trim().replace(/^[-*]\s+/, "")); i++; }
+        out.push('<ul class="md-ul">' + items.map((x) => "<li>" + mdInline(x) + "</li>").join("") + "</ul>");
+        continue;
+      }
+      const para = [];
+      while (i < n && lines[i].trim() && !isSpecial(lines[i].trim())) { para.push(lines[i].trim()); i++; }
+      out.push('<p class="md-p">' + para.map(mdInline).join("<br>") + "</p>");
+    }
+    return out.join("\n");
+  }
+
+  // ---- shared markdown editor (edit/preview tabs + AI assist) ------------
+  const AI_ACTIONS = [
+    ["Summarize", "Summarize this document concisely, preserving key facts, names, dates and amounts."],
+    ["Clean up", "Clean up the formatting and fix obvious OCR artifacts without changing any facts or wording of data values."],
+    ["Fix grammar", "Fix spelling and grammar only. Do not change meaning, names, numbers or dates."],
+    ["Key points", "Extract the key points as a concise bulleted list."],
+  ];
+
+  function editorPanelHtml(idPrefix, markdown) {
+    return `
+      <div class="editor-tabs" data-ed="${idPrefix}">
+        <div class="editor-tab active" data-tab="edit">✎ Edit</div>
+        <div class="editor-tab" data-tab="preview">👁 Preview</div>
+      </div>
+      <div class="ai-assist" id="${idPrefix}-ai">
+        <input class="form-input ai-instr" id="${idPrefix}-instr" placeholder="Ask the local model to edit — e.g. summarize, reformat as a table…">
+        <button class="btn btn-secondary btn-sm" id="${idPrefix}-apply">✨ Apply</button>
+        ${AI_ACTIONS.map(([lbl, instr]) => `<button class="ai-chip" data-instr="${esc(instr)}">${esc(lbl)}</button>`).join("")}
+      </div>
+      <textarea class="md-editor mono" id="${idPrefix}-ta" spellcheck="false">${esc(markdown || "")}</textarea>
+      <div class="md-preview" id="${idPrefix}-pv" style="display:none"></div>`;
+  }
+
+  function wireEditorPanel(idPrefix, mindAvailable) {
+    const ta = $(`#${idPrefix}-ta`), pv = $(`#${idPrefix}-pv`);
+    const tabs = $$(`.editor-tab`, $(`.editor-tabs[data-ed="${idPrefix}"]`));
+    tabs.forEach((t) => (t.onclick = () => {
+      tabs.forEach((x) => x.classList.toggle("active", x === t));
+      const preview = t.dataset.tab === "preview";
+      pv.style.display = preview ? "block" : "none";
+      ta.style.display = preview ? "none" : "block";
+      if (preview) pv.innerHTML = mdToHtml(ta.value);
+    }));
+    const aiBar = $(`#${idPrefix}-ai`);
+    if (!mindAvailable) {
+      aiBar.classList.add("disabled");
+      aiBar.title = "Local model offline — AI assist unavailable";
+      $$(`#${idPrefix}-ai button, #${idPrefix}-ai input`).forEach((el) => (el.disabled = true));
+      return () => ta.value;
+    }
+    async function apply(instruction) {
+      if (!instruction) return;
+      const btn = $(`#${idPrefix}-apply`);
+      const prev = btn.textContent; btn.disabled = true; btn.textContent = "Thinking…";
+      try {
+        const r = await DM.transform(ta.value, instruction);
+        if (r && r.result) { ta.value = r.result; toast("AI assist applied"); }
+        else toast("No change returned", "err");
+      } catch (e) { errToast(e); }
+      finally { btn.disabled = false; btn.textContent = prev; }
+    }
+    $(`#${idPrefix}-apply`).onclick = () => apply($(`#${idPrefix}-instr`).value.trim());
+    $$(`#${idPrefix}-ai .ai-chip`).forEach((c) => (c.onclick = () => apply(c.dataset.instr)));
+    return () => ta.value;
+  }
+
+  async function exportMarkdown(getBlobPromise, fallbackName) {
+    try { const resp = await getBlobPromise; downloadBlob(await resp.blob(), fallbackName); }
+    catch (e) { errToast(e); }
+  }
+
   // ---- bootstrap ---------------------------------------------------------
   async function boot() {
     try {
@@ -219,6 +321,7 @@
     gs.onkeydown = (e) => { if (e.key === "Enter" && gs.value.trim()) { navigate("search"); setTimeout(() => runSearch(gs.value.trim()), 50); } };
     refreshLicenseBadge();
     startStatsPolling();
+    installGlobalDropzone();
     navigate("dashboard");
   }
 
@@ -353,7 +456,8 @@
   // ---- Document detail modal --------------------------------------------
   async function openDocModal(id) {
     try {
-      const d = await DM.document(id);
+      const [d, mind] = await Promise.all([DM.document(id), DM.mindStatus().catch(() => ({}))]);
+      const mindAvailable = !!(mind && mind.available);
       const fields = (d.extractions || []).map((f, i) => {
         const band = f.confidence_band || "low";
         const low = band !== "high";
@@ -370,6 +474,7 @@
       const tl = ["Ingested", "OCR", "Extracted", "Reviewed"].map((label, i) =>
         `<div class="tl-step ${done.has(stages[i]) ? "done" : ""}"><div class="tl-dot ${done.has(stages[i]) ? "done" : "pending"}">${done.has(stages[i]) ? "✓" : i + 1}</div><div class="tl-label">${label}</div></div>`).join("");
 
+      const base = "docmaster_" + id.slice(0, 8);
       openModal(`
         <div class="modal-header"><div><div class="modal-title">${esc(d.original_name)}</div>
           <div class="modal-subtitle">${typeBadge(d.doc_type)} ${statusPill(d.status)} · ${d.page_count} page(s) · ${d.confidence_score != null ? d.confidence_score + "% confidence" : ""}</div></div>
@@ -382,28 +487,73 @@
             <div class="timeline" style="margin-top:20px">${tl}</div>
           </div>
           <div>
-            <div class="section-label">Extracted Fields</div>
-            ${fields}
+            <div class="editor-tabs" data-ed="docright">
+              <div class="editor-tab active" data-tab="fields">🏷 Fields</div>
+              <div class="editor-tab" data-tab="markdown">📝 Markdown</div>
+            </div>
+            <div id="dm-fields-pane">${fields}</div>
+            <div id="dm-md-pane" style="display:none"><div class="empty">Loading…</div></div>
           </div>
         </div></div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" id="dm-export">⬇ Export JSON</button>
+          <div class="export-menu">
+            <button class="btn btn-secondary" id="dm-export">⬇ Export ▾</button>
+            <div class="export-pop hidden" id="dm-export-pop">
+              <button data-fmt="json">JSON</button><button data-fmt="md">Markdown</button>
+              <button data-fmt="docx">Word (.docx)</button><button data-fmt="pdf">PDF</button>
+              <button data-fmt="xlsx">Excel</button><button data-fmt="csv">CSV</button>
+            </div>
+          </div>
           <button class="btn btn-secondary" id="dm-save">💾 Save Corrections</button>
+          <button class="btn btn-secondary hidden" id="dm-savebody">💾 Save Markdown</button>
           ${d.status === "review" ? '<button class="btn btn-primary" id="dm-review">✓ Mark Reviewed</button>' : ""}
         </div>`);
 
       $("#dm-x").onclick = closeModal;
+
+      // Right-column tab switching (Fields ↔ Markdown). Markdown loads lazily.
+      let mdLoaded = false, getBodyText = null;
+      const rtabs = $$(".editor-tab", $('.editor-tabs[data-ed="docright"]'));
+      rtabs.forEach((t) => (t.onclick = async () => {
+        rtabs.forEach((x) => x.classList.toggle("active", x === t));
+        const isMd = t.dataset.tab === "markdown";
+        $("#dm-fields-pane").style.display = isMd ? "none" : "block";
+        $("#dm-md-pane").style.display = isMd ? "block" : "none";
+        $("#dm-save").classList.toggle("hidden", isMd);
+        $("#dm-savebody").classList.toggle("hidden", !isMd);
+        if (isMd && !mdLoaded) {
+          mdLoaded = true;
+          try {
+            const body = await DM.getMarkdown(id);
+            $("#dm-md-pane").innerHTML = editorPanelHtml("mb", body.markdown);
+            getBodyText = wireEditorPanel("mb", mindAvailable);
+          } catch (e) { $("#dm-md-pane").innerHTML = errorPanel(e); }
+        }
+      }));
+
       $("#dm-save").onclick = async () => {
-        const corrections = $$("[data-field]").map((inp) => ({ field_name: inp.dataset.field, field_value: inp.value }));
+        const corrections = $$("#dm-fields-pane [data-field]").map((inp) => ({ field_name: inp.dataset.field, field_value: inp.value }));
         try { await DM.corrections(id, corrections); toast("Corrections saved"); closeModal(); if (current === "documents") renderDocuments(); }
+        catch (e) { errToast(e); }
+      };
+      $("#dm-savebody").onclick = async () => {
+        if (!getBodyText) return;
+        try { await DM.saveBody(id, getBodyText()); toast("Markdown saved"); }
         catch (e) { errToast(e); }
       };
       const rev = $("#dm-review");
       if (rev) rev.onclick = async () => { try { await DM.setStatus(id, "complete"); toast("Marked complete"); closeModal(); renderDocuments(); } catch (e) { errToast(e); } };
-      $("#dm-export").onclick = async () => {
-        try { const resp = await DM.download("/dm/core/documents/" + id + "/export", { format: "json" }); const blob = await resp.blob(); downloadBlob(blob, "docmaster_" + id.slice(0, 8) + ".json"); }
-        catch (e) { errToast(e); }
-      };
+
+      // Export menu.
+      const pop = $("#dm-export-pop");
+      $("#dm-export").onclick = (e) => { e.stopPropagation(); pop.classList.toggle("hidden"); };
+      document.addEventListener("click", () => pop.classList.add("hidden"), { once: true });
+      const EXT = { json: "json", md: "md", docx: "docx", pdf: "pdf", xlsx: "xlsx", csv: "csv" };
+      $$("#dm-export-pop button").forEach((b) => (b.onclick = async (e) => {
+        e.stopPropagation(); pop.classList.add("hidden");
+        const fmt = b.dataset.fmt;
+        await exportMarkdown(DM.exportDoc(id, fmt), base + "." + EXT[fmt]);
+      }));
     } catch (e) { errToast(e); }
   }
 
@@ -448,6 +598,86 @@
       $("#up-go").disabled = true;
       try { const r = await DM.upload("/dm/flux/push", fd); toast(r.duplicate ? "Already in system" : "Queued for processing"); closeModal(); if (current === "documents") renderDocuments(); if (current === "queue") renderQueue(); }
       catch (e) { errToast(e); $("#up-go").disabled = false; }
+    };
+  }
+
+  // ---- Global drag-and-drop → PDF/image → Markdown -----------------------
+  const CONVERTIBLE = /\.(pdf|png|jpe?g|tiff?|heic|bmp|webp|txt)$/i;
+  let dzInstalled = false;
+  function installGlobalDropzone() {
+    if (dzInstalled) return;
+    dzInstalled = true;
+    const overlay = $("#dropzone-global");
+    let depth = 0;
+    const show = () => overlay.classList.remove("hidden");
+    const hide = () => { depth = 0; overlay.classList.add("hidden"); };
+    const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    // Stand down while a modal is open so the upload modal's own dropzone wins.
+    const modalOpen = () => $("#modal-host").children.length > 0;
+    window.addEventListener("dragenter", (e) => { if (!hasFiles(e) || modalOpen()) return; e.preventDefault(); depth++; show(); });
+    window.addEventListener("dragover", (e) => { if (hasFiles(e) && !modalOpen()) e.preventDefault(); });
+    window.addEventListener("dragleave", (e) => { if (!hasFiles(e) || modalOpen()) return; depth--; if (depth <= 0) hide(); });
+    window.addEventListener("drop", (e) => {
+      if (!hasFiles(e) || modalOpen()) return;
+      e.preventDefault(); hide();
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      if (!CONVERTIBLE.test(file.name)) { toast("Unsupported file type for conversion", "err"); return; }
+      openConvertModal(file);
+    });
+  }
+
+  async function openConvertModal(file) {
+    openModal(`
+      <div class="modal-header"><div class="modal-title">Converting to Markdown…</div></div>
+      <div class="modal-body"><div class="convert-progress">
+        <div class="spinner"></div>
+        <div><strong>${esc(file.name)}</strong><div class="muted">${fmtBytes(file.size)} · running OCR + rendering</div></div>
+      </div></div>`);
+    let data, mind;
+    try {
+      const fd = new FormData(); fd.append("file", file);
+      [data, mind] = await Promise.all([DM.convert(fd), DM.mindStatus().catch(() => ({}))]);
+    } catch (e) { errToast(e); closeModal(); return; }
+    renderConvertEditor(data, !!(mind && mind.available), file);
+  }
+
+  function renderConvertEditor(data, mindAvailable, file) {
+    const name = data.original_name || data.filename || "document";
+    openModal(`
+      <div class="modal-header"><div>
+        <div class="modal-title">${esc(name)}</div>
+        <div class="modal-subtitle">${typeBadge(data.doc_type)} · ${data.page_count} page(s) · engine: ${esc(data.engine)} · ${data.char_count} chars</div>
+      </div><div class="modal-close" id="cv-x">✕</div></div>
+      <div class="modal-body">
+        ${editorPanelHtml("cv", data.markdown)}
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="cv-md">⬇ Markdown</button>
+        <button class="btn btn-secondary" id="cv-docx">⬇ Word</button>
+        <button class="btn btn-secondary" id="cv-pdf">⬇ PDF</button>
+        <button class="btn btn-primary" id="cv-ingest">📥 Save to library</button>
+      </div>`);
+    const getText = wireEditorPanel("cv", mindAvailable);
+    $("#cv-x").onclick = closeModal;
+    const stem = name.replace(/\.[^.]+$/, "") || "document";
+    $("#cv-md").onclick = () => exportMarkdown(DM.exportBody(getText(), "md", stem), stem + ".md");
+    $("#cv-docx").onclick = () => exportMarkdown(DM.exportBody(getText(), "docx", stem), stem + ".docx");
+    $("#cv-pdf").onclick = () => exportMarkdown(DM.exportBody(getText(), "pdf", stem), stem + ".pdf");
+    $("#cv-ingest").onclick = async () => {
+      // Ingest the ORIGINAL file through the normal queued pipeline so it
+      // becomes a tracked document (the convert path itself stores nothing).
+      const btn = $("#cv-ingest"); btn.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append("file", file, file.name);
+        fd.append("priority", "normal");
+        fd.append("source_channel", "api");
+        const r = await DM.upload("/dm/flux/push", fd);
+        toast(r.duplicate ? "Already in the library" : "Queued for processing");
+        closeModal();
+        if (current === "documents") renderDocuments();
+      } catch (e) { errToast(e); btn.disabled = false; }
     };
   }
 
@@ -611,11 +841,19 @@
   async function renderSettings() {
     try {
       const { settings } = await DM.settings();
+      const SELECTS = { llm_provider: ["ollama", "claude_oauth", "claude_api"] };
       const rows = settings.map((s) => {
         const isBool = s.value === "true" || s.value === "false";
-        const control = isBool
-          ? `<span class="toggle"><input type="checkbox" data-key="${esc(s.key)}" ${s.value === "true" ? "checked" : ""}><span class="toggle-track"></span></span>`
-          : `<input class="form-input" style="max-width:260px" data-key="${esc(s.key)}" value="${esc(s.value)}" ${s.is_encrypted ? 'type="password" placeholder="(encrypted)"' : ""}>`;
+        let control;
+        if (SELECTS[s.key]) {
+          control = `<select class="form-select" style="max-width:260px" data-key="${esc(s.key)}">` +
+            SELECTS[s.key].map((o) => `<option value="${esc(o)}" ${o === s.value ? "selected" : ""}>${esc(o)}</option>`).join("") +
+            `</select>`;
+        } else if (isBool) {
+          control = `<span class="toggle"><input type="checkbox" data-key="${esc(s.key)}" ${s.value === "true" ? "checked" : ""}><span class="toggle-track"></span></span>`;
+        } else {
+          control = `<input class="form-input" style="max-width:260px" data-key="${esc(s.key)}" value="${esc(s.value)}" ${s.is_encrypted ? 'type="password" placeholder="(encrypted)"' : ""}>`;
+        }
         return `<div class="form-row"><div><div style="font-weight:500">${esc(s.key)}</div><div class="muted">${esc(s.description)}</div></div>${control}</div>`;
       }).join("");
       view().innerHTML = header("Settings", "System configuration", `<button class="btn btn-primary" id="set-save">Save Changes</button>`) +

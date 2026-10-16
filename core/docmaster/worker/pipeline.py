@@ -13,7 +13,7 @@ from .. import db
 from ..config import get_config
 from ..logging_setup import get_logger
 from ..services import audit, config_store
-from . import classify, embed, extract, ocr, preprocess
+from . import classify, embed, extract, markdown_render, ocr, preprocess
 from .schemas_loader import get_schema
 
 _log = get_logger("docmaster.worker.pipeline")
@@ -55,6 +55,8 @@ async def process_job(payload: dict[str, Any], worker_id: str) -> dict[str, Any]
     chunk_size = await config_store.get_int("chunk_size_tokens", 512)
     overlap = await config_store.get_int("chunk_overlap_tokens", 64)
     olm_enabled = await config_store.get_bool("olmocr_fallback_enabled", True)
+    md_auto = await config_store.get_bool("markdown_auto_generate", True)
+    md_cleanup = await config_store.get_bool("markdown_llm_cleanup", False)
 
     # Mark the document processing.
     await db.execute(
@@ -127,6 +129,24 @@ async def process_job(payload: dict[str, Any], worker_id: str) -> dict[str, Any]
     final_status = "review" if extraction.needs_review else "complete"
     confidence_pct = round(extraction.mean_confidence * 100, 2)
 
+    # --- Stage 3.5: render the Markdown body ------------------------------
+    # The one point the full document text exists in-process. Deterministic by
+    # default (air-gap safe); optional LLM clean-up is gated by config.
+    markdown_body: str | None = None
+    if md_auto:
+        try:
+            field_summary = [(f.field_name, f.field_value) for f in extraction.fields]
+            markdown_body = await markdown_render.render(
+                ocr_result.text,
+                doc_type=classification.doc_type,
+                title=payload.get("original_name") or "Document",
+                page_count=max(1, pre.page_count),
+                field_summary=field_summary,
+                llm_cleanup=md_cleanup,
+            )
+        except Exception as exc:  # never let rendering fail the pipeline
+            doc_log.warning("markdown_render_failed", error=str(exc))
+
     # --- Archive the original (append-only vault-style store) -------------
     archive_path = _archive_original(cfg, document_id, original)
 
@@ -165,6 +185,29 @@ async def process_job(payload: dict[str, Any], worker_id: str) -> dict[str, Any]
                     round(min(1.0, f.confidence) * 100, 2),
                     extraction.engine,
                 )
+            # Persist the Markdown body. ON CONFLICT keeps reprocessing
+            # idempotent but never clobbers an operator's manual edit.
+            if markdown_body is not None:
+                plain = extract._strip_page_markers(ocr_result.text)
+                await conn.execute(
+                    """
+                    INSERT INTO dm_core.document_bodies
+                        (document_id, markdown, plain_text, source_engine, char_count)
+                    VALUES ($1,$2,$3,$4,$5)
+                    ON CONFLICT (document_id) DO UPDATE SET
+                        markdown = EXCLUDED.markdown,
+                        plain_text = EXCLUDED.plain_text,
+                        source_engine = EXCLUDED.source_engine,
+                        char_count = EXCLUDED.char_count,
+                        updated_at = NOW()
+                    WHERE dm_core.document_bodies.is_edited = FALSE
+                    """,
+                    document_id,
+                    markdown_body,
+                    plain,
+                    ocr_result.engine,
+                    len(markdown_body),
+                )
             await audit.record_event(
                 document_id=document_id,
                 event_type="extraction_complete",
@@ -188,6 +231,16 @@ async def process_job(payload: dict[str, Any], worker_id: str) -> dict[str, Any]
                 job_id,
                 worker_id,
             )
+
+    # --- Persist a content.md sibling in the archive dir (best-effort) ----
+    if markdown_body is not None:
+        _archive_markdown(cfg, document_id, archive_path, markdown_body)
+        await audit.record_action(
+            action="document.markdown_generated",
+            resource_type="document",
+            resource_id=document_id,
+            detail={"chars": len(markdown_body), "llm_cleanup": md_cleanup},
+        )
 
     # --- Stage 5: vector indexing (best-effort, post-commit) --------------
     try:
@@ -224,6 +277,15 @@ def _archive_original(cfg, document_id: str, original: Path) -> str:
     except OSError as exc:
         _log.warning("archive_failed", error=str(exc))
     return str(original)
+
+
+def _archive_markdown(cfg, document_id: str, archive_path: str, markdown: str) -> None:
+    """Write content.md next to the archived original (editable artifact home)."""
+    try:
+        dest = Path(archive_path).parent / "content.md"
+        dest.write_text(markdown, encoding="utf-8")
+    except OSError as exc:
+        _log.warning("markdown_archive_failed", error=str(exc))
 
 
 def _cleanup_tmp(job_dir: Path) -> None:

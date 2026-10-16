@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from ..deps import CurrentOperator, get_current_operator, require_role
 from ..models import RequeueRequest
 from ..services import flux_service, ingest
+from ..worker import convert
 
 router = APIRouter(prefix="/dm/flux", tags=["flux"])
 
@@ -30,6 +31,22 @@ async def push(
         priority=priority,
         instruction=instruction,
         operator_id=operator.id,
+    )
+
+
+@router.post("/convert")
+async def convert_to_markdown(
+    file: UploadFile = File(...),
+    operator: CurrentOperator = Depends(require_role("operator")),
+):
+    """Synchronous drag-and-drop conversion: upload a document, get Markdown
+    back immediately. Nothing is stored — this is the instant preview/edit path
+    that complements the queued /push ingest."""
+    content = await file.read()
+    return await convert.convert_bytes(
+        content=content,
+        original_name=file.filename or "document.pdf",
+        mime_type=file.content_type or "application/octet-stream",
     )
 
 

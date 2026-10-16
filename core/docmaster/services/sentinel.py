@@ -52,14 +52,24 @@ async def health(*, persist: bool = False) -> dict[str, Any]:
         components["queue"] = {"status": "critical", "error": str(exc)}
         depths = {}
 
-    # --- Ollama / LLM ---
+    # --- LLM provider (local Ollama default; cloud opt-in) ---
     try:
-        mind = await ollama_client.status()
+        from ..mind import provider_status
+
+        mind = await provider_status()
+        active_ok = mind.get("available", False)
         components["llm"] = {
-            "status": "ok" if mind.get("available") else "degraded",
-            "available": mind.get("available", False),
+            # Healthy when the ACTIVE provider is usable; still only "degraded"
+            # (never critical) when it is not, because the pipeline falls back
+            # to the deterministic offline path.
+            "status": "ok" if active_ok else "degraded",
+            "available": active_ok,
+            "provider": mind.get("active_provider"),
+            "configured_provider": mind.get("configured_provider"),
+            "is_cloud": mind.get("is_cloud", False),
             "models": mind.get("models", []),
             "latency_ms": mind.get("latency_ms"),
+            "embed_available": mind.get("embed_available", False),
         }
     except Exception as exc:
         components["llm"] = {"status": "degraded", "error": str(exc)}

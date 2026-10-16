@@ -29,6 +29,11 @@
       window.dispatchEvent(new CustomEvent("dm:unauthorized"));
       throw { error_code: "DM_4002", message: "Session expired" };
     }
+    if (resp.status === 403) {
+      // Role gate (e.g. reviewer hitting an operator-only action). Surface a
+      // friendly message instead of a raw thrown error.
+      throw { error_code: "DM_4003", message: "Your role does not permit this action" };
+    }
     if (raw) {
       if (!resp.ok) throw await safeErr(resp);
       return resp;
@@ -48,6 +53,7 @@
     get: (p, o) => request("GET", p, o),
     post: (p, body) => request("POST", p, { body }),
     patch: (p, body) => request("PATCH", p, { body }),
+    put: (p, body) => request("PUT", p, { body }),
     del: (p) => request("DELETE", p),
     upload: (p, formData) => request("POST", p, { form: formData }),
     download: (p, body) => request("POST", p, { body, raw: true }),
@@ -74,6 +80,16 @@
     diagnostics: () => request("POST", "/dm/sentinel/diagnostics", {}),
     logs: () => request("GET", "/dm/sentinel/logs?limit=60"),
     mindStatus: () => request("GET", "/dm/mind/status"),
+    mindModels: () => request("GET", "/dm/mind/models"),
+    infer: (prompt, opts) => request("POST", "/dm/mind/infer", { body: Object.assign({ prompt }, opts || {}) }),
+    transform: (text, instruction, temperature) =>
+      request("POST", "/dm/mind/transform", { body: { text, instruction, temperature: temperature == null ? 0.2 : temperature } }),
+    convert: (formData) => request("POST", "/dm/flux/convert", { form: formData }),
+    getMarkdown: (id) => request("GET", "/dm/core/documents/" + id + "/markdown"),
+    saveBody: (id, markdown) => request("PUT", "/dm/core/documents/" + id + "/body", { body: { markdown } }),
+    exportDoc: (id, format) => request("POST", "/dm/core/documents/" + id + "/export", { body: { format }, raw: true }),
+    exportBody: (markdown, format, filename) =>
+      request("POST", "/dm/core/export-body", { body: { markdown, format, filename }, raw: true }),
     insightsOverview: () => request("GET", "/dm/insights/overview"),
     insightsTrends: () => request("GET", "/dm/insights/trends?bucket_size=day&limit=30"),
     insightsEntities: () => request("GET", "/dm/insights/entities?limit=25"),

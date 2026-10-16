@@ -49,6 +49,23 @@ engines are optional there and the pipeline degrades gracefully. Build the OCR
 system packages in by making the apt mirror reachable and passing
 `--build-arg DM_REQUIRE_OCR=1`.
 
+**Local LLM runtime (Compose `llm` profile).** An `ollama` service and an
+idempotent `ollama-pull` sidecar live behind the `llm` profile so the base stack
+stays light and air-gapped by default. `make up-llm` (or
+`docker compose --profile llm up -d`) starts the runtime and auto-pulls the
+model set (`DM_OLLAMA_MODELS`, default `llama3.1:8b-q4_K_M nomic-embed-text
+qwen2.5-vl:7b`) into a dedicated `ollama` named volume; `make models` re-pulls on
+demand. Pulling weights is multi-GB and reaches the internet — an explicit
+opt-in, never part of the default `make up`.
+
+**One-click cross-platform bootstrap.** `deploy/install/bootstrap.sh`
+(Linux/macOS) and `deploy/install/bootstrap.ps1` (Windows/Docker Desktop) are the
+universal one-command path: they detect Docker + Compose v2, generate throwaway
+dev secrets into `.env` (never a static `DM_VAULT_KEY` on real hardware), start
+the stack, poll `/dm/sentinel/health`, and print the URL. Set
+`DM_WITH_LLM=1` to also start the local LLM runtime. `make bootstrap` wraps the
+shell script.
+
 ## Offline dependency bundle (ISO / installer)
 
 - APT mirror of all Phase 1 packages at pinned versions
@@ -68,6 +85,8 @@ Ed25519 vendor key signs artifacts; `sha256sum` + `sha512sum` published for all.
 
 - [ ] Scrub all development credentials and sample data; randomize default passwords
 - [ ] Confirm every API key / token in `dm_vault.system_config` is empty
+      (including `claude_oauth_token`), `llm_provider=ollama`, and
+      `claude_allow_egress=false` (cloud providers off → air-gap intact)
 - [ ] Verify no hardcoded IPs/hostnames outside config
 - [ ] Replace the Compose `*_CHANGE_ME` secrets and dev `DM_VAULT_KEY`
 - [ ] AppArmor profiles (`dm-core`, `dm-flux`, `dm-ocr-worker`) loaded & enforcing

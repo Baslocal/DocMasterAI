@@ -8,7 +8,14 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
 from ..deps import CurrentOperator, get_current_operator, require_role
-from ..models import CorrectionsRequest, ExportRequest, SearchRequest, StatusPatch
+from ..models import (
+    BodyExportRequest,
+    BodySaveRequest,
+    CorrectionsRequest,
+    ExportRequest,
+    SearchRequest,
+    StatusPatch,
+)
 from ..services import documents
 
 router = APIRouter(prefix="/dm/core", tags=["core"])
@@ -51,6 +58,39 @@ async def get_document(
     document_id: str, operator: CurrentOperator = Depends(get_current_operator)
 ):
     return await documents.get_document(document_id)
+
+
+@router.get("/documents/{document_id}/markdown")
+async def get_markdown(
+    document_id: str, operator: CurrentOperator = Depends(get_current_operator)
+):
+    return await documents.get_markdown(document_id)
+
+
+@router.put("/documents/{document_id}/body")
+async def save_body(
+    document_id: str,
+    body: BodySaveRequest,
+    operator: CurrentOperator = Depends(require_role("reviewer")),
+):
+    return await documents.save_body(document_id, body.markdown, operator.id)
+
+
+@router.post("/export-body")
+async def export_body(
+    body: BodyExportRequest,
+    operator: CurrentOperator = Depends(require_role("operator")),
+):
+    """Export arbitrary Markdown (drag-and-drop convert output or editor
+    content not tied to a stored document) to md/docx/pdf/txt."""
+    content, media_type, filename = await documents.export_body(
+        body.markdown, body.format, body.filename
+    )
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post("/documents/{document_id}/corrections")

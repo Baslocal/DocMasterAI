@@ -4,10 +4,13 @@ Builds a schema-driven prompt, calls the local Ollama model in JSON mode at
 temperature 0.0 (mandatory — deterministic + valid JSON), validates the output
 against the schema, and decides ``complete`` vs ``review``.
 
-Hybrid routing: when ``llm_use_external_api`` is on, a Claude API key is
-configured, and the job is high priority with connectivity, extraction routes
-to Claude; otherwise local Ollama. ``ocr_engine`` on each extraction row
-records which model performed the extraction (audit trail).
+Provider routing: extraction asks the model router
+(:func:`docmaster.mind.resolve_chat_provider`) for the active provider — local
+Ollama by default, or an opt-in Anthropic cloud provider (Claude CLI OAuth
+bearer token / API key) when the operator has enabled egress. The call surface
+is identical across providers, so the routing here is a single
+``provider.is_available()`` check. ``ocr_engine`` on each extraction row records
+which engine performed the extraction (audit trail).
 
 Offline fallback: when no LLM runtime is reachable (air-gapped bring-up, this
 dev container), a deterministic schema-aware extractor derives field values
@@ -25,7 +28,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 from ..logging_setup import get_logger
-from ..mind import ollama_client
+from ..mind import resolve_chat_provider
 
 _log = get_logger("docmaster.worker.extract")
 
@@ -97,29 +100,30 @@ async def extract(
 ) -> ExtractionResult:
     order_map = {f["name"]: i for i, f in enumerate(schema.get("fields", []))}
 
-    # --- Hybrid routing decision -----------------------------------------
+    # --- Provider routing (local Ollama default; cloud opt-in) -----------
+    # The legacy ``use_external_api`` / ``claude_api_key`` kwargs are accepted
+    # for signature back-compat but no longer drive routing — provider
+    # selection lives entirely in the model router, so the pipeline call site
+    # never changes as providers are added.
     engine_used = primary_model
     raw: Optional[str] = None
     parsed: Optional[dict] = None
 
-    if use_external_api and claude_api_key and priority == "high":
-        parsed, raw, ok = await _try_claude(doc_type, ocr_text, schema, claude_api_key)
-        if ok:
-            engine_used = "claude_api"
-
-    if parsed is None and await ollama_client.is_available():
+    provider = await resolve_chat_provider()
+    if await provider.is_available():
         try:
-            raw = await ollama_client.chat_json(
+            raw = await provider.chat_json(
                 system_prompt=SYSTEM_PROMPT,
                 user_prompt=build_user_prompt(doc_type, ocr_text, schema),
-                model=primary_model,
+                model=provider.model,
                 num_ctx=llm_context_window,
                 temperature=0.0,
             )
             parsed = _safe_json(raw)
-            engine_used = primary_model
+            if parsed is not None:
+                engine_used = provider.engine_tag
         except Exception as exc:
-            _log.warning("llm_extract_failed", error=str(exc))
+            _log.warning("llm_extract_failed", provider=provider.name, error=str(exc))
 
     if parsed is not None:
         result = _from_llm(parsed, schema, order_map, engine_used, raw)
@@ -321,34 +325,3 @@ def _finalize(result: ExtractionResult, schema: dict, review_threshold: float) -
         if f.field_name in required and (f.field_value is None or f.confidence < threshold):
             result.needs_review = True
             break
-
-
-async def _try_claude(doc_type: str, ocr_text: str, schema: dict, api_key: str):
-    """Optional hybrid path to the Claude API for high-priority jobs with
-    connectivity. Returns (parsed, raw, ok)."""
-    import httpx
-
-    try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(
-                "https://api.anthropic.com/v1/messages",
-                headers={
-                    "x-api-key": api_key,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json",
-                },
-                json={
-                    "model": "claude-sonnet-5-5",
-                    "max_tokens": 2048,
-                    "system": SYSTEM_PROMPT,
-                    "messages": [
-                        {"role": "user", "content": build_user_prompt(doc_type, ocr_text, schema)}
-                    ],
-                },
-            )
-            resp.raise_for_status()
-            content = resp.json()["content"][0]["text"]
-            return _safe_json(content), content, True
-    except Exception as exc:
-        _log.warning("claude_extract_failed", error=str(exc))
-        return None, None, False

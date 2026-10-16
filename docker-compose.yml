@@ -45,6 +45,37 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Local LLM runtime. Behind the "llm" profile so the base stack stays light
+  # and the pipeline degrades gracefully when it is absent. Bring it up with
+  # `make up-llm` / `make bootstrap` / `docker compose --profile llm up -d`.
+  ollama:
+    image: ollama/ollama:0.5.7
+    profiles: ["llm"]
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+  # One-shot idempotent model puller. Only runs under the "llm" profile, which
+  # is the explicit opt-in to fetch multi-GB weights (breaks the air-gap).
+  ollama-pull:
+    image: ollama/ollama:0.5.7
+    profiles: ["llm"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: ollama:11434
+      DM_OLLAMA_MODELS: ${DM_OLLAMA_MODELS:-llama3.1:8b-q4_K_M nomic-embed-text qwen2.5-vl:7b}
+    entrypoint: ["bash", "/usr/local/bin/entrypoint-ollama.sh"]
+    volumes:
+      - ./docker/entrypoint-ollama.sh:/usr/local/bin/entrypoint-ollama.sh:ro
+    restart: "no"
+
   core:
     build:
       context: .
@@ -119,3 +150,4 @@ volumes:
   ingest:
   models:
   reports:
+  ollama:

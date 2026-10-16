@@ -49,6 +49,14 @@ JOB_STATUSES = ("queued", "processing", "complete", "failed", "cancelled")
 # dm_vault.operator_role
 OPERATOR_ROLES = ("admin", "operator", "reviewer", "readonly")
 
+# Active chat-model provider selector (system_config key ``llm_provider``).
+# ``ollama`` is the local, air-gapped default. ``claude_oauth`` and
+# ``claude_api`` are opt-in cloud providers that only ever activate when
+# ``claude_allow_egress`` is explicitly set to true (they break the air-gap by
+# design). These are NOT database enum types — they validate the config value
+# and drive the Settings UI dropdown only.
+LLM_PROVIDERS = ("ollama", "claude_oauth", "claude_api")
+
 # UI label mapping (serialization layer only).
 STATUS_LABELS = {
     "queued": "Queued",

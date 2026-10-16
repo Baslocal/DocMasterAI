@@ -19,7 +19,7 @@ from typing import Optional
 
 from .. import db
 from ..logging_setup import get_logger
-from ..mind import ollama_client
+from ..mind import resolve_embed_provider
 
 _log = get_logger("docmaster.worker.embed")
 
@@ -93,13 +93,16 @@ async def embed_and_store(
     if not chunks:
         return {"chunks": 0, "embedded": 0}
 
-    online = await ollama_client.is_available()
+    # Embeddings are ALWAYS local (768-dim nomic-embed-text) regardless of the
+    # active chat provider — the registry hard-pins this.
+    embedder = await resolve_embed_provider()
+    online = await embedder.is_available()
     embedded = 0
     async with db.get_pool().acquire() as conn:
         for idx, chunk in enumerate(chunks):
             try:
                 if online:
-                    vector = await ollama_client.embed(chunk)
+                    vector = await embedder.embed(chunk)
                 else:
                     vector = _deterministic_embedding(chunk)
             except Exception as exc:

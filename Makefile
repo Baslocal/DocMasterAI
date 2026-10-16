@@ -62,6 +62,21 @@ up: ## Start the Method D dev stack (pg + redis + core + worker)
 	$(COMPOSE) up -d --build
 	@echo "DocMaster UI/API: http://localhost:$${DM_APP_PORT:-8080}"
 
+.PHONY: up-llm
+up-llm: ## Start the stack WITH the local Ollama runtime (profile llm)
+	$(COMPOSE) --profile llm up -d --build
+	@echo "DocMaster (local LLM): http://localhost:$${DM_APP_PORT:-8080} — models pull via the ollama-pull sidecar"
+
+.PHONY: bootstrap
+bootstrap: ## One-click: generate secrets, start the stack, wait for health
+	@bash deploy/install/bootstrap.sh
+
+.PHONY: models
+models: ## Pull the local Ollama model set into the compose stack (profile llm)
+	$(COMPOSE) --profile llm up -d ollama
+	$(COMPOSE) --profile llm run --rm ollama-pull
+	@echo "Model pull complete."
+
 .PHONY: down
 down: ## Stop the dev stack
 	$(COMPOSE) down

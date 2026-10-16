@@ -3,7 +3,7 @@
 -- Run connected to the dm_vault database AS A SUPERUSER (postgres). Creates
 -- the pgvector/pg_trgm/unaccent extensions (superuser-only), the privileged
 -- dm_vault schema and its tables, grants least-privilege access to dm_app, and
--- seeds the 39 system_config rows and 8 connector rows.
+-- seeds the system_config rows (62 keys) and 8 connector rows.
 --
 -- Role and database creation (which require the DM_DB_PASSWORD secret) are
 -- performed by the calling shell (docker/postgres-init.sh or bin/dm-init-db.sh)
@@ -97,8 +97,9 @@ GRANT SELECT, INSERT, UPDATE ON dm_vault.connector_configs TO dm_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA dm_vault TO dm_app;
 
 -- ---------------------------------------------------------------------------
--- Seed: system_config (Phase 2 Track 4 — 39 rows; plus Phase 3 pipeline keys
--- and operational keys). Encrypted rows seed with an empty value.
+-- Seed: system_config (Phase 2 Track 4 base rows; plus Phase 3 pipeline keys,
+-- operational keys, and the v1.1 provider / markdown keys). Encrypted rows seed
+-- with an empty value. Keep this list and migration 0003 in lockstep.
 -- ---------------------------------------------------------------------------
 INSERT INTO dm_vault.system_config (key, value, is_encrypted, description) VALUES
     ('appliance_name',        'docmaster-node-01',  FALSE, 'Visible in logs and network discovery'),
@@ -153,7 +154,19 @@ INSERT INTO dm_vault.system_config (key, value, is_encrypted, description) VALUE
     ('review_threshold',      '75',                 FALSE, 'Field confidence below which review is triggered'),
     ('olmocr_fallback_enabled','true',              FALSE, 'Enable Qwen2.5-VL as last-resort engine'),
     -- Operational keys
-    ('session_timeout_minutes','60',                FALSE, 'JWT access token lifetime in minutes')
+    ('session_timeout_minutes','60',                FALSE, 'JWT access token lifetime in minutes'),
+    -- v1.1 provider layer + document intelligence (added by migration 0003 on upgrades)
+    ('llm_provider',            'ollama',                 FALSE, 'Active chat provider: ollama | claude_oauth | claude_api'),
+    ('llm_embedding_model',     'nomic-embed-text',       FALSE, 'Local embedding model (MUST be 768-dim to match the vector column)'),
+    ('llm_vision_model',        'qwen2.5-vl:7b',          FALSE, 'Local vision model for the olmOCR last-resort engine'),
+    ('claude_allow_egress',     'false',                  FALSE, 'Master air-gap gate: cloud providers only call out when TRUE'),
+    ('claude_oauth_token',      '',                       TRUE,  'Claude CLI OAuth bearer token (claude setup-token); encrypted'),
+    ('claude_oauth_beta_header','oauth-2025-04-20',       FALSE, 'anthropic-beta header value required for OAuth bearer auth'),
+    ('claude_oauth_base_url',   'https://api.anthropic.com', FALSE, 'Anthropic API base URL for cloud providers'),
+    ('claude_cloud_model',      'claude-opus-5-5',        FALSE, 'Model id used by the claude_oauth / claude_api providers'),
+    ('claude_max_tokens',       '4096',                   FALSE, 'max_tokens for cloud provider responses'),
+    ('markdown_auto_generate',  'true',                   FALSE, 'Render a Markdown body for every document at ingest'),
+    ('markdown_llm_cleanup',    'false',                  FALSE, 'Run an optional LLM clean-up pass over rendered Markdown')
 ON CONFLICT (key) DO NOTHING;
 
 -- ---------------------------------------------------------------------------

@@ -79,7 +79,17 @@ class StatusPatch(BaseModel):
 
 
 class ExportRequest(BaseModel):
-    format: Literal["json", "csv", "pdf", "xlsx"] = "json"
+    format: Literal["json", "csv", "pdf", "xlsx", "md", "docx"] = "json"
+
+
+class BodySaveRequest(BaseModel):
+    markdown: str = Field(max_length=5_000_000)
+
+
+class BodyExportRequest(BaseModel):
+    markdown: str = Field(max_length=5_000_000)
+    format: Literal["md", "docx", "pdf", "txt"] = "md"
+    filename: str = Field(default="document", max_length=200)
 
 
 class SearchRequest(BaseModel):
@@ -100,6 +110,14 @@ class InferRequest(BaseModel):
     model: Optional[str] = None
     temperature: float = Field(default=0.0, ge=0.0, le=1.0)
     format_json: bool = False
+
+
+class TransformRequest(BaseModel):
+    """AI-assisted edit: apply an instruction to a block of text."""
+
+    text: str = Field(min_length=1, max_length=200_000)
+    instruction: str = Field(min_length=1, max_length=2_000)
+    temperature: float = Field(default=0.2, ge=0.0, le=1.0)
 
 
 # --- Bridge / connectors ---------------------------------------------------
