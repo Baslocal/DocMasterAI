@@ -67,10 +67,26 @@ async def run_embedding(
 def _split_text(text: str, chunk_size: int = 512, chunk_overlap: int = 64) -> list[str]:
     """Split text using RecursiveCharacterTextSplitter with tiktoken length function."""
     try:
-        from langchain.text_splitter import RecursiveCharacterTextSplitter
+        from langchain_text_splitters import RecursiveCharacterTextSplitter
+        import os
+        import socket
         import tiktoken
 
-        encoder = tiktoken.get_encoding("cl100k_base")
+        # STRICT RULE: No internet at runtime. tiktoken's cl100k_base encoding
+        # is not bundled with the package — get_encoding() fetches it over
+        # HTTPS on first use, with no built-in timeout. The build step must
+        # vendor the blob into TIKTOKEN_CACHE_DIR ahead of time; if that was
+        # skipped, bound the socket timeout so an air-gapped node fails in
+        # seconds (falling back to character splitting below) instead of
+        # hanging on a black-holed connection for every document.
+        os.environ.setdefault("TIKTOKEN_CACHE_DIR", "/opt/docmaster/models/tiktoken")
+        previous_timeout = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(3.0)
+        try:
+            encoder = tiktoken.get_encoding("cl100k_base")
+        finally:
+            socket.setdefaulttimeout(previous_timeout)
+
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,

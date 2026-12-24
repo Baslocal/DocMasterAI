@@ -13,9 +13,21 @@
 CREATE INDEX IF NOT EXISTS idx_documents_status
     ON dm_core.documents (status);
 
+-- date(timestamptz) is only STABLE (result depends on session timezone), so it
+-- cannot back an index. All DocMaster timestamps are UTC (see CLAUDE.md), so
+-- pin the conversion explicitly to UTC in an IMMUTABLE wrapper function.
+CREATE OR REPLACE FUNCTION dm_core.utc_date(ts TIMESTAMPTZ)
+    RETURNS DATE
+    LANGUAGE sql
+    IMMUTABLE
+    PARALLEL SAFE
+AS $$
+    SELECT (ts AT TIME ZONE 'UTC')::date;
+$$;
+
 -- Today's count — powers the "Processed Today" stat in the top bar
 CREATE INDEX IF NOT EXISTS idx_documents_processed_at_date
-    ON dm_core.documents (DATE(processed_at));
+    ON dm_core.documents (dm_core.utc_date(processed_at));
 
 -- Default sort — newest first for the documents list
 CREATE INDEX IF NOT EXISTS idx_documents_ingested_at

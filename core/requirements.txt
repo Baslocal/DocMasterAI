@@ -19,7 +19,11 @@ alembic==1.13.0
 redis==5.0.1
 
 # ── Security / Auth ────────────────────────────────────────────────────────
+# bcrypt is pinned explicitly: passlib 1.7.4 reads bcrypt.__about__.__version__
+# to detect the backend, which bcrypt>=4.1 removed. Unpinned, pip installs the
+# latest bcrypt and every hash/verify call raises AttributeError at runtime.
 passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
 python-jose[cryptography]==3.3.0
 cryptography==42.0.0
 

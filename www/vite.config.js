@@ -19,9 +19,13 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
+      // dm-core (systemd/dm-core.service) runs uvicorn directly on 8443 with
+      // no --ssl-keyfile/--ssl-certfile — plain HTTP today, no TLS-terminating
+      // reverse proxy exists yet in this repo. Match that, or the dev proxy's
+      // TLS handshake against a plaintext backend fails with a 500. Revisit
+      // this once Phase 4/6 adds a TLS termination layer in front of 8443.
       '/dm': {
-        target: 'https://localhost:8443',
-        secure: false,
+        target: 'http://localhost:8443',
         changeOrigin: true,
       },
     },

@@ -12,7 +12,10 @@ from jose import JWTError, jwt
 from app.config import settings
 from app.database import get_db
 
-security = HTTPBearer()
+# auto_error=False: a missing header must fall through to get_current_operator
+# so it returns the same DM_4011/401 shape as an invalid token, instead of
+# HTTPBearer's own bare 403 "Not authenticated" (reserved for role checks).
+security = HTTPBearer(auto_error=False)
 
 
 def _load_public_key() -> str:
@@ -27,7 +30,7 @@ def _load_public_key() -> str:
 
 
 async def get_current_operator(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db=Depends(get_db),
 ) -> dict:
     """Validate JWT Bearer token and return the operator record.
@@ -35,12 +38,16 @@ async def get_current_operator(
     Tokens are stored in memory only — never localStorage.
     RS256 algorithm, public key loaded from /opt/docmaster/config/jwt_public.pem.
     """
-    token = credentials.credentials
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail={"error": "DM_4011", "message": "Invalid or expired token"},
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    if credentials is None:
+        raise credentials_exception
+
+    token = credentials.credentials
 
     try:
         public_key = _load_public_key()

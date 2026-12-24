@@ -180,6 +180,9 @@ All in `dm_core` schema unless noted:
 8. **IVFFlat index requires ≥3,900 embeddings** — sentinel cron builds it, never build manually on empty table
 9. **`temperature: 0.0` is mandatory on all LLM extraction calls**
 10. **`format: "json"` is mandatory on all Ollama extraction calls**
+11. **`tiktoken.get_encoding("cl100k_base")` downloads its vocab file over HTTPS on first use — it is NOT bundled in the pip package.** The build step must pre-fetch it once (with internet access) and ship it under `/opt/docmaster/models/tiktoken` (`TIKTOKEN_CACHE_DIR`) so air-gapped nodes load it from disk. `flux/pipeline/embed.py` bounds the socket timeout to 3s around this call so a missing vendor file degrades to character-based chunking instead of hanging per-document — but the real fix is vendoring the file, not relying on the timeout
+12. **`passlib[bcrypt]==1.7.4` requires `bcrypt<4.1`** — passlib reads `bcrypt.__about__.__version__` to pick its backend, which bcrypt 4.1+ removed. `requirements.txt` pins `bcrypt==4.0.1` explicitly; do not drop that pin or every hash/verify call raises `AttributeError` at runtime
+13. **`HTTPBearer()` defaults to `auto_error=True`**, which returns a bare 403 `{"detail": "Not authenticated"}` for a missing Authorization header — bypassing the `DM_` error-code convention and the 401 status missing credentials should produce. Use `HTTPBearer(auto_error=False)` and let the dependency raise the app's own `DM_4011`/401 (see `core/app/dependencies.py`)
 
 ---
 
