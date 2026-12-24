@@ -136,6 +136,23 @@ def notify_watchdog():
         pass  # sdnotify not available in dev environment
 
 
+async def _get_review_threshold(db) -> float:
+    """Read the operator-configurable review threshold from
+    dm_vault.system_config (Settings UI: 'confidence_threshold', stored as a
+    0-100 percentage). Falls back to extract.py's hardcoded default if the
+    row is missing or holds a non-numeric value, so a bad config never
+    breaks ingestion."""
+    from flux.pipeline.extract import REVIEW_THRESHOLD
+
+    try:
+        value = await db.fetchval(
+            "SELECT value FROM dm_vault.system_config WHERE key = 'confidence_threshold'"
+        )
+        return float(value) / 100.0 if value is not None else REVIEW_THRESHOLD
+    except (TypeError, ValueError):
+        return REVIEW_THRESHOLD
+
+
 async def process_job(payload: dict) -> None:
     """Execute the full 5-stage OCR pipeline for a single job."""
     job_id = payload.get("job_id")
@@ -207,8 +224,10 @@ async def process_job(payload: dict) -> None:
 
             # ── Stage 4: LLM Extraction ───────────────────────────────────
             from flux.pipeline.extract import run_extraction
+            review_threshold = await _get_review_threshold(db)
             extractions, mean_confidence, needs_review = await run_extraction(
-                ocr_text, schema, doc_type, OLLAMA_HOST, LLM_MODEL
+                ocr_text, schema, doc_type, OLLAMA_HOST, LLM_MODEL,
+                review_threshold=review_threshold,
             )
 
             final_status = "review" if needs_review else "complete"
